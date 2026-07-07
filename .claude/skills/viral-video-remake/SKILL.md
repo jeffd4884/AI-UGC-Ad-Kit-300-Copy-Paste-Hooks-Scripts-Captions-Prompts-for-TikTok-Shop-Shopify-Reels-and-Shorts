@@ -25,6 +25,7 @@ Ask only for what's missing:
 - **Source video**: a file the user can attach in chat, or a YouTube URL. TikTok/Reels/Shorts links can't be ingested directly by every tool (see caveat below) — if the user only has a platform link and the automatic `ad_reference` path needs it, ask them to save/download the clip and attach it in chat.
 - **Product**: what they're advertising. If they have product photos, those become a Marketing Studio "product". If they only have a store URL, Marketing Studio can fetch it directly.
 - **Fidelity**: do they want a near shot-for-shot recreation (same cuts, same camera moves, same caption timing) or a looser "same vibe" remake? This changes whether you lean on the automatic `ad_reference` pipeline or the manual shot-by-shot path (Step 5b).
+- **Recurring on-camera talent**: if the remake needs a creator/avatar on screen, check whether the user already has one saved (`show_characters(action='list', status='ready')` and `show_reference_elements(action='list')`) before assuming you need to create one — see "Characters" below.
 
 Don't ask about things you can infer (aspect ratio, platform — assume vertical 9:16 unless the source is clearly horizontal).
 
@@ -86,7 +87,7 @@ This is Higgsfield's own version of this exact workflow — it takes a reference
 **5b. Manual path — shot-by-shot recreation (when fidelity matters more than speed)**
 
 Build the remake beat-by-beat from your Step 3 shot list:
-- **Visuals per beat**: `generate_image` with `model: 'marketing_studio_image'` for product/commercial shots, or `soul_2`/`show_characters` if a consistent on-camera creator/avatar is needed across beats.
+- **Visuals per beat**: `generate_image` with `model: 'marketing_studio_image'` for product/commercial shots, or a saved/new character (see "Characters — save and reuse across remakes" below) if a consistent on-camera creator/avatar is needed across beats.
 - **Match the original's camera movement**: `motion_control` — pass the new product/creator still as `image_id` and the original clip (or the matching segment of it) as `motion_video_id` to puppeteer the same camera move/motion onto the new visual.
 - **Full video beats**: `generate_video` with `model: 'kling3_0'`/`kling3_0_turbo`/`seedance_2_0` per `models_explore(action='recommend', ...)` guidance for the shot's needs (identity consistency vs. speed vs. multi-shot/audio).
 - **Voiceover**: `generate_audio` (`seed_audio`, or `create_voice` first if the user wants a specific/cloned voice) matching the dissected tone.
@@ -94,6 +95,17 @@ Build the remake beat-by-beat from your Step 3 shot list:
 - Each beat you produce here is itself one of the ≤15s segments from Step 4 — stitch them per Step 4's assembly instructions once all segments are done.
 
 Either path: always call `get_cost: true` before a real generation if the user cares about credits, and if a `recovery_tool` is ever returned by a Higgsfield call, call it immediately rather than asking first.
+
+### Characters — save and reuse across remakes
+
+If the remake casts a recurring on-camera creator (or any recurring non-product subject), don't regenerate it from scratch each time — Higgsfield can save it once and reuse it across this remake and every future one.
+
+1. **Check for an existing one first**: `show_characters(action='list', status='ready')` for trained Souls, and `show_reference_elements(action='list')` for saved Elements. If the user already has a saved character that fits, reuse it instead of creating a new one.
+2. **If creating a new one, pick the right mechanism** — the two aren't interchangeable, so ask the user rather than guessing when it's ambiguous (e.g. "make an avatar of me" with no other signal):
+   - **Soul** (`show_characters(action='train', name=..., images=[...])`) — one specific person, identity-faithful, from 5-20 reference photos. Takes ~10 min (non-blocking; poll with `action='status'`). Once trained, reuse it via `generate_image`/`generate_video` with `model: 'soul_2'` (or `soul_cinema_studio`) plus the returned `soul_id` — but it only works with those two models. Choose this when the user explicitly asks to "train" a character/digital twin, or supplies 5+ photos of one person.
+   - **Element** (`show_reference_elements(action='create', medias=[...])`) — instant, works from as little as one reference image, and supports multiple subjects in a single generation (embed each as `<<<element_id>>>` inside the prompt, e.g. `"<<<A>>> handing coffee to <<<B>>>"`). Works across a much wider model set (`nano_banana_2`, `nano_banana_flash`, `gpt_image_2`, `seedream_v4_5`, `seedream_v5_lite`, `cinematic_studio_2_5`, `kling3_0`, `seedance_2_0`, and more). Choose this whenever more than one character/subject needs to appear together, the subject isn't a person (mascot, prop, environment), or only a single reference image exists.
+3. **Multiple characters in one shot** (e.g. a duo unboxing video, a creator handing the product to a friend) must go through Elements — Soul supports only one `soul_id` per generation.
+4. Saved characters persist in the workspace. Tell the user once a character is created that it's now reusable — for this remake's remaining beats, for future viral-video-remake runs, and for any other Higgsfield generation — so they don't re-upload reference photos next time.
 
 ## Step 6 — Validate & deliver
 
